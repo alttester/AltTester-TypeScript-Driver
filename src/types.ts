@@ -92,13 +92,14 @@ export interface NativeAttachOptions {
 export interface NativeStartOptions {
   /** A provider name from the server's configuration; omitted means the default provider. */
   provider?: string;
+  /** 'Android' or 'iOS'; omitted means the platform the app reports. */
+  platform?: 'Android' | 'iOS';
   /** Capability overrides the provider allows, e.g. { 'appium:udid': 'emulator-5554' }. */
   capabilities?: Record<string, unknown>;
 }
 
 export interface NativeScreenshotOptions {
-  format?: 'png' | 'jpeg';
-  /** Scale the image down to this width. */
+  /** Scale the PNG down to this width. */
   maxWidth?: number;
 }
 
@@ -106,22 +107,29 @@ export type NativeSessionOptions = Partial<NativeAttachOptions> & NativeStartOpt
 
 /** The answer to attach, start and status. */
 export interface NativeSessionStatus {
-  mode: 'attached' | 'owned' | 'none';
+  /** Whether the server's native layer is on; `reason` says why not. */
+  enabled: boolean;
+  reason?: string;
+  mode: 'none' | 'owned' | 'attached' | 'expired';
+  sessionId?: string;
+  provider?: string;
+  defaultProvider?: string;
   platform?: string;
+  platformVersion?: string;
   device?: string;
+  udid?: string;
   screen?: { width: number; height: number };
   scale?: number;
   gameRect?: { x: number; y: number; width: number; height: number };
   nativeOnTop?: boolean;
-  enabled?: boolean;
 }
 
 /** The answer to screenshot. */
 export interface NativeScreenshot {
   seq: number;
   takenAt: string;
-  format: 'png' | 'jpeg';
-  /** Base64. */
+  format: 'png';
+  /** Base64 PNG. */
   image: string;
   width: number;
   height: number;

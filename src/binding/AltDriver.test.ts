@@ -8,6 +8,7 @@ import {
   InvalidCommandException,
   MultipleDriversException,
   NativeNotEnabledException,
+  NativeSessionException,
   NoAppConnectedException,
   NotAvailableForNativeException,
   NotFoundException,
@@ -389,6 +390,7 @@ describe('binding AltDriver: notifications', () => {
 describe('binding AltDriver: native elements', () => {
   const status = {
     mode: 'attached',
+    sessionId: 'abc123',
     platform: 'android',
     device: 'Pixel 8',
     screen: { width: 1080, height: 2400 },
@@ -420,23 +422,23 @@ describe('binding AltDriver: native elements', () => {
   it('nativeSession defaults to status and sends only the given options', async () => {
     const { server, driver } = await setup();
     server.on('nativeSession', (cmd) =>
-      cmd.mode === 'end' ? [{ data: true }] : [{ data: cmd.mode === 'screenshot' ? { image: 'iVBORw0K', format: 'png' } : { mode: 'owned' } }],
+      cmd.mode === 'end' ? [{ data: true }] : [{ data: cmd.mode === 'screenshot' ? { image: 'iVBORw0K', format: 'png' } : { mode: 'owned', enabled: true } }],
     );
     expect((await driver.nativeSession()).mode).toBe('owned');
-    await driver.nativeSession('start', { provider: 'local', capabilities: { 'appium:udid': 'emulator-5554' } });
-    expect((await driver.nativeSession('screenshot', { format: 'png', maxWidth: 540 })).image).toBe('iVBORw0K');
+    await driver.nativeSession('start', { provider: 'local', platform: 'Android', capabilities: { 'appium:udid': 'emulator-5554' } });
+    expect((await driver.nativeSession('screenshot', { maxWidth: 540 })).image).toBe('iVBORw0K');
     expect(await driver.nativeSession('end')).toBe(true);
     expect(sent(server, 'nativeSession').map(strip)).toEqual([
       { mode: 'status' },
-      { mode: 'start', provider: 'local', capabilities: { 'appium:udid': 'emulator-5554' } },
-      { mode: 'screenshot', format: 'png', maxWidth: 540 },
+      { mode: 'start', provider: 'local', platform: 'Android', capabilities: { 'appium:udid': 'emulator-5554' } },
+      { mode: 'screenshot', maxWidth: 540 },
       { mode: 'end' },
     ]);
   });
 
   it('nativeSession is sent to Unreal apps too (AltServer answers it)', async () => {
     const { server, driver } = await setup({ serverVersion: '1.2.1' });
-    server.on('nativeSession', () => [{ data: { mode: 'none' } }]);
+    server.on('nativeSession', () => [{ data: { mode: 'none', enabled: true } }]);
     expect((await driver.nativeSession('status')).mode).toBe('none');
   });
 
@@ -446,6 +448,9 @@ describe('binding AltDriver: native elements', () => {
     const off = await driver.nativeSession().catch((e) => e);
     expect(off).toBeInstanceOf(NativeNotEnabledException);
     expect(off.message).toBe('The native layer is not enabled.');
+
+    server.on('nativeSession', () => [{ error: { type: 'nativeSessionError', message: 'The Appium session expired.' } }]);
+    expect(await driver.nativeSession().catch((e) => e)).toBeInstanceOf(NativeSessionException);
 
     server.on('findObject', () => [{ error: { type: 'notAvailableForNative', message: 'Not available for native elements.' } }]);
     const notNative = await driver.findObject(By.PATH, '/@native//Allow').catch((e) => e);

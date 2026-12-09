@@ -230,6 +230,7 @@ export class AltDriver {
    * dialogs, OS sheets), or takes a device screenshot through it. AltServer answers this command itself.
    * Native finds and actions then use the usual calls with `/@native` paths.
    * @throws NativeNotEnabledException when the server's native layer is off, or the licence lacks it.
+   * @throws NativeSessionException when no session could be started, the hub refused it, or it expired.
    */
   nativeSession(mode: 'attach', options: NativeAttachOptions): Promise<NativeSessionStatus>;
   nativeSession(mode: 'start', options?: NativeStartOptions): Promise<NativeSessionStatus>;

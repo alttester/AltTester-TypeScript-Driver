@@ -98,7 +98,8 @@ Driver: `findObject(s)`, `findObject(s)WhichContain(s)`, `findObjectAtCoordinate
 
 Native elements (system dialogs and OS sheets, through Appium, when AltServer has its native layer on):
 `nativeSession(mode, options)` with mode `attach` (`hubUrl`, `sessionId`, optional `username`/`accessKey`),
-`start` (optional `provider`, `capabilities`), `status`, `screenshot` (optional `format`, `maxWidth`) or `end`.
+`start` (optional `provider`, `platform`, `capabilities`), `status`, `screenshot` (a PNG; optional `maxWidth`) or
+`end`.
 AltServer answers it itself. Finds and actions on native elements use the usual calls with `/@native` paths, for
 example `driver.findObject(By.PATH, '/@native//*[@text=Allow]')`.
 
@@ -109,7 +110,7 @@ AltObject: `updateObject`, `getParent`, `findObjectFromObject`, `getScreenPositi
 
 Errors follow the other bindings: `NotFoundException` (and `ObjectNotFound`, `ComponentNotFound`, ...),
 `WaitTimeOutException`, `CommandResponseTimeoutException`, `NoAppConnectedException`,
-`AppDisconnectedException`, `InvalidCommandException`, `NativeNotEnabledException`,
+`AppDisconnectedException`, `InvalidCommandException`, `NativeNotEnabledException`, `NativeSessionException`,
 `NotAvailableForNativeException`, `AltTesterInvalidServerResponse`, ...; all extend `AltException`. An error
 type this version doesn't know arrives as a plain `AltError` with the server's `type` and message.
 
