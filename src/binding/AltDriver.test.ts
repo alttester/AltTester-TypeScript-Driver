@@ -1,12 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FakeAltServer, flush, type ReceivedCommand } from '../../test/fakeAltServer';
 import {
+  AltError,
   AltTesterInvalidServerResponse,
   CameraNotFoundException,
   ComponentNotFoundException,
   InvalidCommandException,
   MultipleDriversException,
+  NativeNotEnabledException,
+  NativeSessionException,
   NoAppConnectedException,
+  NotAvailableForNativeException,
   NotFoundException,
   WaitTimeOutException,
 } from '../errors';
@@ -380,5 +384,84 @@ describe('binding AltDriver: notifications', () => {
     server.last().notify('loadSceneNotification', { sceneName: 'Other', loadSceneMode: 0 });
     await flush();
     expect(loads).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('binding AltDriver: native elements', () => {
+  const status = {
+    mode: 'attached',
+    sessionId: 'abc123',
+    platform: 'android',
+    device: 'Pixel 8',
+    screen: { width: 1080, height: 2400 },
+    scale: 1,
+    gameRect: { x: 0, y: 0, width: 1080, height: 2340 },
+    nativeOnTop: false,
+    enabled: true,
+  };
+
+  it('nativeSession attach sends the hub, session and credentials and returns the status', async () => {
+    const { server, driver } = await setup();
+    server.on('nativeSession', () => [{ data: status }]);
+    const result = await driver.nativeSession('attach', {
+      hubUrl: 'https://ondemand.eu-central-1.saucelabs.com/wd/hub',
+      sessionId: 'abc123',
+      username: 'user',
+      accessKey: 'key',
+    });
+    expect(strip(sent(server, 'nativeSession')[0])).toEqual({
+      mode: 'attach',
+      hubUrl: 'https://ondemand.eu-central-1.saucelabs.com/wd/hub',
+      sessionId: 'abc123',
+      username: 'user',
+      accessKey: 'key',
+    });
+    expect(result).toEqual(status);
+  });
+
+  it('nativeSession defaults to status and sends only the given options', async () => {
+    const { server, driver } = await setup();
+    server.on('nativeSession', (cmd) =>
+      cmd.mode === 'end' ? [{ data: true }] : [{ data: cmd.mode === 'screenshot' ? { image: 'iVBORw0K', format: 'png' } : { mode: 'owned', enabled: true } }],
+    );
+    expect((await driver.nativeSession()).mode).toBe('owned');
+    await driver.nativeSession('start', { provider: 'local', platform: 'Android', capabilities: { 'appium:udid': 'emulator-5554' } });
+    expect((await driver.nativeSession('screenshot', { maxWidth: 540 })).image).toBe('iVBORw0K');
+    expect(await driver.nativeSession('end')).toBe(true);
+    expect(sent(server, 'nativeSession').map(strip)).toEqual([
+      { mode: 'status' },
+      { mode: 'start', provider: 'local', platform: 'Android', capabilities: { 'appium:udid': 'emulator-5554' } },
+      { mode: 'screenshot', maxWidth: 540 },
+      { mode: 'end' },
+    ]);
+  });
+
+  it('nativeSession is sent to Unreal apps too (AltServer answers it)', async () => {
+    const { server, driver } = await setup({ serverVersion: '1.2.1' });
+    server.on('nativeSession', () => [{ data: { mode: 'none', enabled: true } }]);
+    expect((await driver.nativeSession('status')).mode).toBe('none');
+  });
+
+  it('maps the native error types, and keeps unknown types readable', async () => {
+    const { server, driver } = await setup();
+    server.on('nativeSession', () => [{ error: { type: 'nativeNotEnabled', message: 'The native layer is not enabled.' } }]);
+    const off = await driver.nativeSession().catch((e) => e);
+    expect(off).toBeInstanceOf(NativeNotEnabledException);
+    expect(off.message).toBe('The native layer is not enabled.');
+
+    server.on('nativeSession', () => [{ error: { type: 'nativeSessionError', message: 'The Appium session expired.' } }]);
+    expect(await driver.nativeSession().catch((e) => e)).toBeInstanceOf(NativeSessionException);
+
+    server.on('findObject', () => [{ error: { type: 'notAvailableForNative', message: 'Not available for native elements.' } }]);
+    const notNative = await driver.findObject(By.PATH, '/@native//Allow').catch((e) => e);
+    expect(notNative).toBeInstanceOf(NotAvailableForNativeException);
+
+    // How this driver (and every earlier one) reacts to an error type it doesn't know: a plain AltError
+    // with the wire type and the server's message.
+    server.on('nativeSession', () => [{ error: { type: 'someFutureError', message: 'A readable message.' } }]);
+    const unknown = await driver.nativeSession().catch((e) => e);
+    expect(unknown).toBeInstanceOf(AltError);
+    expect(unknown.type).toBe('someFutureError');
+    expect(unknown.message).toBe('A readable message.');
   });
 });

@@ -6,7 +6,8 @@
 // │  ├─ NotFoundException ── SceneNotFound, ObjectNotFound, CameraNotFound, PropertyNotFound, MethodNotFound,
 // │  │                       MethodWithGivenParametersNotFound, ComponentNotFound, AssemblyNotFound, NullReference
 // │  └─ PropertyCannotBeSet, CouldNotPerformOperation, CouldNotParseJsonString, FailedToParseArguments, Format,
-// │     InvalidParameterType, InvalidCommand, InvalidPath, AltTesterInputModule, UnknownError
+// │     InvalidParameterType, InvalidCommand, InvalidPath, AltTesterInputModule, UnknownError,
+// │     NativeNotEnabled, NativeSession, NotAvailableForNative
 // ├─ AltTimeoutError (= CommandResponseTimeoutException)
 // ├─ AltConnectionError ── NoAppConnected, AppDisconnected, MultipleDrivers, MultipleDriversTryingToConnect,
 // │                        MaxNoOfConnectionsDriversExceeded, ConnectionTimeout
@@ -53,6 +54,12 @@ export class InvalidCommandException extends AltError {}
 export class InvalidPathException extends AltError {}
 export class AltTesterInputModuleException extends AltError {}
 export class UnknownErrorException extends AltError {}
+/** AltServer's native layer is off, or its licence does not include native elements. */
+export class NativeNotEnabledException extends AltError {}
+/** AltServer has no usable Appium session: none could be started, the hub refused it, or it expired. */
+export class NativeSessionException extends AltError {}
+/** The command only works on game objects and was called on a native element. */
+export class NotAvailableForNativeException extends AltError {}
 
 type AltErrorCtor = new (type: string, message: string, trace?: string) => AltError;
 
@@ -78,6 +85,9 @@ const ERROR_TYPES: Record<string, AltErrorCtor> = {
   invalidPath: InvalidPathException,
   nullReferenceException: NullReferenceException,
   unknownError: UnknownErrorException,
+  nativeNotEnabled: NativeNotEnabledException,
+  nativeSessionError: NativeSessionException,
+  notAvailableForNative: NotAvailableForNativeException,
 };
 
 const INVALID_COMMAND_HINT =

@@ -35,6 +35,14 @@ import {
   type AltObjectLight,
   type AltVector2,
   type AltVector3,
+  nativeSessionParams,
+  type NativeAttachOptions,
+  type NativeScreenshot,
+  type NativeScreenshotOptions,
+  type NativeSessionMode,
+  type NativeSessionOptions,
+  type NativeSessionStatus,
+  type NativeStartOptions,
   type ScreenshotPayload,
 } from '../types';
 import { AltObject } from './AltObject';
@@ -384,6 +392,27 @@ export class AltDriver {
 
   async setTimeScale(timeScale: number): Promise<void> {
     await this._send('setTimeScale', { timeScale }, { input: true });
+  }
+
+  // ---- native elements ----
+
+  /**
+   * Starts, attaches to, reports on or ends the Appium session AltServer uses for native elements (system
+   * dialogs, OS sheets), or takes a device screenshot through it. AltServer answers this command itself.
+   * Native finds and actions then use the usual calls with `/@native` paths.
+   * @throws NativeNotEnabledException when the server's native layer is off, or the licence lacks it.
+   * @throws NativeSessionException when no session could be started, the hub refused it, or it expired.
+   */
+  nativeSession(mode: 'attach', options: NativeAttachOptions): Promise<NativeSessionStatus>;
+  nativeSession(mode: 'start', options?: NativeStartOptions): Promise<NativeSessionStatus>;
+  nativeSession(mode?: 'status'): Promise<NativeSessionStatus>;
+  nativeSession(mode: 'screenshot', options?: NativeScreenshotOptions): Promise<NativeScreenshot>;
+  nativeSession(mode: 'end'): Promise<boolean>;
+  async nativeSession(
+    mode: NativeSessionMode = 'status',
+    options: NativeSessionOptions = {},
+  ): Promise<NativeSessionStatus | NativeScreenshot | boolean> {
+    return this._send('nativeSession', nativeSessionParams(mode, options));
   }
 
   // ---- screenshots ----

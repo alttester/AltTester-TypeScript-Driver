@@ -9,7 +9,23 @@ export { pathContains, pathFor, pathFromObject } from './paths';
 export { BINDING_VERSION } from './version';
 export * from '../errors';
 export { By, Selection } from '../types';
-export type { AltColor, AltComponent, AltObjectLight, AltProperty, AltPropertyType, AltVector2, AltVector3, ScreenshotPayload } from '../types';
+export type {
+  AltColor,
+  AltComponent,
+  AltObjectLight,
+  AltProperty,
+  AltPropertyType,
+  AltVector2,
+  AltVector3,
+  NativeAttachOptions,
+  NativeScreenshot,
+  NativeScreenshotOptions,
+  NativeSessionMode,
+  NativeSessionOptions,
+  NativeSessionStatus,
+  NativeStartOptions,
+  ScreenshotPayload,
+} from '../types';
 export type { GameEngine } from '../engine';
 export type { CloseInfo, CloseKind } from '../closeCodes';
 export type { WebSocketCtor, WebSocketLike } from '../socketTypes';

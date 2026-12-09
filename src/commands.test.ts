@@ -427,3 +427,17 @@ describe('wire command names', () => {
     socket.close();
   });
 });
+
+describe('AltDriver native session', () => {
+  it('nativeSession sends the mode and given options, and works for Unreal apps too', async () => {
+    const { server, socket, driver } = await setup('unreal');
+    server.on('nativeSession', (cmd) => [{ data: cmd.mode === 'screenshot' ? { image: 'iVBORw0K', format: 'png' } : { mode: 'owned', enabled: true } }]);
+    expect((await driver.nativeSession('start', { provider: 'local' })).mode).toBe('owned');
+    expect((await driver.nativeSession('screenshot', { maxWidth: 400 })).image).toBe('iVBORw0K');
+    const [start, shot] = server.commandsNamed('nativeSession');
+    expect(start).toMatchObject({ mode: 'start', provider: 'local' });
+    expect(start).not.toHaveProperty('hubUrl');
+    expect(shot).toMatchObject({ mode: 'screenshot', maxWidth: 400 });
+    socket.close();
+  });
+});
