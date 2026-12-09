@@ -7,7 +7,7 @@
 // │  │                       MethodWithGivenParametersNotFound, ComponentNotFound, AssemblyNotFound, NullReference
 // │  └─ PropertyCannotBeSet, CouldNotPerformOperation, CouldNotParseJsonString, FailedToParseArguments, Format,
 // │     InvalidParameterType, InvalidCommand, InvalidPath, AltTesterInputModule, UnknownError,
-// │     NativeNotEnabled, NotAvailableForNative
+// │     NativeNotEnabled, NativeSession, NotAvailableForNative
 // ├─ AltTimeoutError (= CommandResponseTimeoutException)
 // ├─ AltConnectionError ── NoAppConnected, AppDisconnected, MultipleDrivers, MultipleDriversTryingToConnect,
 // │                        MaxNoOfConnectionsDriversExceeded, ConnectionTimeout
@@ -56,6 +56,8 @@ export class AltTesterInputModuleException extends AltError {}
 export class UnknownErrorException extends AltError {}
 /** AltServer's native layer is off, or its licence does not include native elements. */
 export class NativeNotEnabledException extends AltError {}
+/** AltServer has no usable Appium session: none could be started, the hub refused it, or it expired. */
+export class NativeSessionException extends AltError {}
 /** The command only works on game objects and was called on a native element. */
 export class NotAvailableForNativeException extends AltError {}
 
@@ -84,6 +86,7 @@ const ERROR_TYPES: Record<string, AltErrorCtor> = {
   nullReferenceException: NullReferenceException,
   unknownError: UnknownErrorException,
   nativeNotEnabled: NativeNotEnabledException,
+  nativeSessionError: NativeSessionException,
   notAvailableForNative: NotAvailableForNativeException,
 };
 
