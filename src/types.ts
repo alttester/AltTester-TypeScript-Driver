@@ -73,3 +73,65 @@ export interface ScreenshotPayload {
   /** Base64 JPEG. */
   compressedImage: string;
 }
+
+// ---- native elements (nativeSession, answered by AltServer itself) ----
+
+export type NativeSessionMode = 'attach' | 'start' | 'status' | 'screenshot' | 'end';
+
+/** attach: use an Appium session the test already has. The server never ends it. */
+export interface NativeAttachOptions {
+  /** The Appium hub, e.g. https://ondemand.eu-central-1.saucelabs.com/wd/hub. Must be in the server's allow-list. */
+  hubUrl: string;
+  sessionId: string;
+  username?: string;
+  /** Kept by the server in memory for this session only. */
+  accessKey?: string;
+}
+
+/** start: let the server start a session from its configuration, with no app launch. */
+export interface NativeStartOptions {
+  /** A provider name from the server's configuration; omitted means the default provider. */
+  provider?: string;
+  /** Capability overrides the provider allows, e.g. { 'appium:udid': 'emulator-5554' }. */
+  capabilities?: Record<string, unknown>;
+}
+
+export interface NativeScreenshotOptions {
+  format?: 'png' | 'jpeg';
+  /** Scale the image down to this width. */
+  maxWidth?: number;
+}
+
+export type NativeSessionOptions = Partial<NativeAttachOptions> & NativeStartOptions & NativeScreenshotOptions;
+
+/** The answer to attach, start and status. */
+export interface NativeSessionStatus {
+  mode: 'attached' | 'owned' | 'none';
+  platform?: string;
+  device?: string;
+  screen?: { width: number; height: number };
+  scale?: number;
+  gameRect?: { x: number; y: number; width: number; height: number };
+  nativeOnTop?: boolean;
+  enabled?: boolean;
+}
+
+/** The answer to screenshot. */
+export interface NativeScreenshot {
+  seq: number;
+  takenAt: string;
+  format: 'png' | 'jpeg';
+  /** Base64. */
+  image: string;
+  width: number;
+  height: number;
+}
+
+/** The nativeSession params for a mode: only the options that were given. */
+export function nativeSessionParams(mode: NativeSessionMode, options: NativeSessionOptions = {}): Record<string, unknown> {
+  const params: Record<string, unknown> = { mode };
+  for (const [key, value] of Object.entries(options)) {
+    if (value !== undefined && value !== null) params[key] = value;
+  }
+  return params;
+}
