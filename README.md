@@ -102,6 +102,12 @@ Texts in one command: `getAllLoadedScenesAndObjects(enabled, { withText: true })
 the object has no text). Older SDKs ignore the flag and the rows have no `text`; `rowsCarryText(rows)` tells the
 two apart, so you can fall back to `getText` per object.
 
+Native elements (system dialogs and OS sheets, through Appium, when AltServer has its native layer on):
+`nativeSession(mode, options)` with mode `attach` (`hubUrl`, `sessionId`, optional `username`/`accessKey`),
+`start` (optional `provider`, `capabilities`), `status`, `screenshot` (optional `format`, `maxWidth`) or `end`.
+AltServer answers it itself. Finds and actions on native elements use the usual calls with `/@native` paths, for
+example `driver.findObject(By.PATH, '/@native//*[@text=Allow]')`.
+
 AltObject: `updateObject`, `getParent`, `findObjectFromObject`, `getScreenPosition`, `getWorldPosition`,
 `get/setComponentProperty`, `callComponentMethod`, `waitForComponentProperty`, `getText`, `setText`, `tap`,
 `click`, `pointerUp/Down/Enter/Exit`, `getAllComponents`, `getAllProperties`, `getAllFields`, `getAllMethods`,
@@ -109,8 +115,9 @@ AltObject: `updateObject`, `getParent`, `findObjectFromObject`, `getScreenPositi
 
 Errors follow the other bindings: `NotFoundException` (and `ObjectNotFound`, `ComponentNotFound`, ...),
 `WaitTimeOutException`, `CommandResponseTimeoutException`, `NoAppConnectedException`,
-`AppDisconnectedException`, `InvalidCommandException`, `AltTesterInvalidServerResponse`, ...; all extend
-`AltException`.
+`AppDisconnectedException`, `InvalidCommandException`, `NativeNotEnabledException`,
+`NotAvailableForNativeException`, `AltTesterInvalidServerResponse`, ...; all extend `AltException`. An error
+type this version doesn't know arrives as a plain `AltError` with the server's `type` and message.
 
 ## Allure reports
 
