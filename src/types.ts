@@ -33,6 +33,12 @@ export interface AltObject {
   idCamera: number;
   transformParentId: number;
   transformId: number;
+  /**
+   * The object's text, present only when the request set `withText` and the SDK supports it
+   * (Unity SDK 2.5+, Unreal SDK 1.4+): a string, or null when the object has no text component.
+   * Absent (undefined) when the SDK predates `withText`; see `rowsCarryText`.
+   */
+  text?: string | null;
 }
 
 export interface AltObjectLight {
@@ -43,6 +49,12 @@ export interface AltObjectLight {
   transformParentId: number;
   transformId: number;
   type: string;
+  /**
+   * The object's text, present only when the request set `withText` and the SDK supports it
+   * (Unity SDK 2.5+, Unreal SDK 1.4+): a string, or null when the object has no text component.
+   * Absent (undefined) when the SDK predates `withText`; see `rowsCarryText`.
+   */
+  text?: string | null;
 }
 
 export interface AltComponent {

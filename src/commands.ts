@@ -28,6 +28,19 @@ export const ALTID = {
   maxDepth: 1,
 } as const;
 
+export interface WithTextOptions {
+  /**
+   * Ask the SDK to put each object's text on its row (`text`: string, or null when it has none), in the
+   * same command. Default false, which sends the request exactly as before.
+   */
+  withText?: boolean;
+}
+
+/** Adds `withText: true` to find-type params when asked; leaves them unchanged otherwise. */
+export function withTextParam(params: Record<string, unknown>, options: WithTextOptions = {}): Record<string, unknown> {
+  return options.withText ? { ...params, withText: true } : params;
+}
+
 export interface HighlightAtResult {
   /** null when nothing was hit (the app sends {name:"Null", id:0}). */
   object: AltObject | null;
@@ -53,9 +66,13 @@ export class AltDriver {
 
   // ---- hierarchy and objects ----
 
-  /** Flat depth-first rows; `enabled: true` returns active objects only. */
-  async getAllLoadedScenesAndObjects(enabled = true): Promise<AltObjectLight[]> {
-    const rows = await this.send<Record<string, unknown>[]>('getAllLoadedScenesAndObjects', this.findParams(ALL_PATH, enabled));
+  /**
+   * Flat depth-first rows; `enabled: true` returns active objects only. With `withText`, each row also
+   * carries `text` (string or null) on SDKs that support it; older SDKs ignore the flag (see `rowsCarryText`).
+   */
+  async getAllLoadedScenesAndObjects(enabled = true, options: WithTextOptions = {}): Promise<AltObjectLight[]> {
+    const params = withTextParam(this.findParams(ALL_PATH, enabled), options);
+    const rows = await this.send<Record<string, unknown>[]>('getAllLoadedScenesAndObjects', params);
     return rows.map(normalizeLightObject);
   }
 
@@ -247,7 +264,31 @@ export class AltDriver {
  * "iD" and has no "type" field. Desktop's C# reader ignores key case, so it never noticed.
  */
 export function normalizeLightObject(row: Record<string, unknown>): AltObjectLight {
-  const { iD, ...r } = row as Partial<AltObjectLight> & { iD?: number };
-  return { ...r, id: r.id ?? iD ?? 0, type: r.type ?? '' } as AltObjectLight;
+  const { iD, Text, ...r } = row as Partial<AltObjectLight> & { iD?: number; Text?: unknown };
+  const out = { ...r, id: r.id ?? iD ?? 0, type: r.type ?? '' } as AltObjectLight;
+  const text = readText(row);
+  if (text === undefined) delete out.text;
+  else out.text = text;
+  return out;
+}
+
+/**
+ * The `text` of a reply row: a string, null when the object has no text, or undefined when the row
+ * has no text key (an SDK that predates `withText`). Reads "Text" too, in case an Unreal SDK writes the
+ * key through FJsonObjectConverter's casing; the 1.4 SDK sets "text" itself.
+ */
+export function readText(row: Record<string, unknown>): string | null | undefined {
+  const value = 'text' in row ? row.text : 'Text' in row ? row.Text : undefined;
+  if (value === undefined) return undefined;
+  return typeof value === 'string' ? value : null;
+}
+
+/**
+ * True when a reply's rows carry texts, that is, the SDK honoured `withText`: some row has a `text`
+ * key (null counts). False for an SDK that ignores the flag; fall back to per-object `getText` then.
+ * An empty reply gives false, because it proves nothing.
+ */
+export function rowsCarryText(rows: readonly { text?: string | null }[]): boolean {
+  return rows.some((r) => r.text !== undefined);
 }
 

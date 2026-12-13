@@ -3,6 +3,7 @@
 // anywhere the protocol expects `altObject`.
 
 import { By, Selection, type AltComponent, type AltObject as AltObjectData, type AltProperty, type AltVector2, type AltVector3 } from '../types';
+import { readText } from '../commands';
 import type { AltDriver } from './AltDriver';
 import { pathFromObject } from './paths';
 
@@ -21,6 +22,11 @@ export class AltObject implements AltObjectData {
   readonly idCamera: number;
   readonly transformParentId: number;
   readonly transformId: number;
+  /**
+   * The object's text when it was found with `withText` on an SDK that supports it (string, or null when
+   * it has no text). Undefined otherwise. Not part of `toJSON()`, so it is never sent back to the app.
+   */
+  declare readonly text?: string | null;
 
   constructor(
     private readonly driver: AltDriver,
@@ -41,6 +47,9 @@ export class AltObject implements AltObjectData {
     this.idCamera = data.idCamera ?? 0;
     this.transformParentId = data.transformParentId ?? 0;
     this.transformId = data.transformId ?? 0;
+    const text = readText(data as Record<string, unknown>);
+    // Declared, not initialised, so an object from an older SDK has no `text` key at all.
+    if (text !== undefined) (this as { text?: string | null }).text = text;
   }
 
   toJSON(): AltObjectData {

@@ -185,6 +185,45 @@ describe('binding AltDriver: find and wait', () => {
   });
 });
 
+describe('binding AltDriver: withText', () => {
+  it('sends withText only when asked, on findObjects, findObjectsWhichContain, getAllElements and the hierarchy', async () => {
+    const { server, driver } = await setup();
+    server.on('findObjects', () => [{ data: [{ ...cube, text: 'Play' }] }]);
+    server.on('getAllLoadedScenesAndObjects', () => [{ data: [] }]);
+    await driver.findObjects(By.NAME, 'Cube');
+    await driver.findObjects(By.NAME, 'Cube', By.NAME, '', true, { withText: true });
+    await driver.findObjectsWhichContain(By.NAME, 'Cu', By.NAME, '', true, { withText: true });
+    await driver.getAllElements(By.NAME, '', false, { withText: true });
+    await driver.getAllLoadedScenesAndObjects();
+    await driver.getAllLoadedScenesAndObjects(true, { withText: true });
+    expect(sent(server, 'findObjects').map((c) => c.withText)).toEqual([undefined, true, true, true]);
+    expect(sent(server, 'findObjects')[0]).not.toHaveProperty('withText');
+    expect(sent(server, 'findObjects')[3]).toMatchObject({ path: '//*', enabled: false, withText: true });
+    expect(sent(server, 'getAllLoadedScenesAndObjects').map((c) => c.withText)).toEqual([undefined, true]);
+  });
+
+  it('AltObject keeps text (null included) but toJSON stays the 14 wire fields', async () => {
+    const { server, driver } = await setup();
+    server.on('findObjects', () => [{ data: [{ ...cube, text: 'Play' }, { ...cube, id: 43, text: null }, cube] }]);
+    const [withText, nullText, oldSdk] = await driver.findObjects(By.PATH, '//*', By.NAME, '', true, { withText: true });
+    expect(withText.text).toBe('Play');
+    expect(nullText.text).toBeNull();
+    expect(oldSdk.text).toBeUndefined();
+    expect('text' in oldSdk).toBe(false);
+    expect(withText.toJSON()).toEqual(cube);
+  });
+
+  it('normalizes Unreal hierarchy rows with text', async () => {
+    const { server, driver } = await setup({ serverVersion: '1.4.0' });
+    server.on('getAllLoadedScenesAndObjects', () => [{ data: [{ name: 'World', iD: 0, transformId: 0, text: null }, { name: 'Btn', iD: 5, transformId: 5, text: 'OK' }] }]);
+    const rows = await driver.getAllLoadedScenesAndObjects(true, { withText: true });
+    expect(rows.map((r) => [r.name, r.id, r.type, r.text])).toEqual([
+      ['World', 0, '', null],
+      ['Btn', 5, '', 'OK'],
+    ]);
+  });
+});
+
 describe('binding AltObject', () => {
   async function withCube() {
     const ctx = await setup();
