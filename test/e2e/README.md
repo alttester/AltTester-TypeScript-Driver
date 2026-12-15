@@ -7,6 +7,11 @@ C# method names as test names, one test per `[TestCase]` row, the same scenes an
 `testBase.ts` is the port of `TestBase.cs`: one driver per class, and before each test `resetInput`, a 5 second
 command response timeout and a fresh load of the class's scene.
 
+`TestWithText.e2e.test.ts` is not a port: it checks the `withText` option against the game. It asks with the flag
+and decides from the reply which expectations apply. If no row carries `text` (an SDK that predates the flag, such
+as 2.4.1), the rows must equal those without the flag and carry no `text` key. If they do, every row must have the key
+and each text must equal `getText` on that object. It also uses an object from a `withText` reply in later commands.
+
 The tests that C# marks `[Ignore]` are skipped here too, and so is `TestReversePortForwarding`, which needs a phone.
 The `[Category]` marks (WebGLUnsupported and so on) are kept as comments; the suite runs on macOS standalone.
 

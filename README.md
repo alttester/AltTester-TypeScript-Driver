@@ -96,6 +96,12 @@ Driver: `findObject(s)`, `findObject(s)WhichContain(s)`, `findObjectAtCoordinate
 `setServerLogging`, `getServerVersion`, `get/setCommandResponseTimeout`, `get/setDelayAfterCommand`,
 `get/setImplicitTimeout`, `stop`.
 
+Texts in one command: `getAllLoadedScenesAndObjects(enabled, { withText: true })`, `findObjects(..., enabled,
+{ withText: true })`, `findObjectsWhichContain` and `getAllElements` take the same option. SDKs that support it
+(Unity SDK 2.5, Unreal SDK 1.4 and later) put each object's text on its row as `text` (a string, or `null` when
+the object has no text). Older SDKs ignore the flag and the rows have no `text`; `rowsCarryText(rows)` tells the
+two apart, so you can fall back to `getText` per object.
+
 AltObject: `updateObject`, `getParent`, `findObjectFromObject`, `getScreenPosition`, `getWorldPosition`,
 `get/setComponentProperty`, `callComponentMethod`, `waitForComponentProperty`, `getText`, `setText`, `tap`,
 `click`, `pointerUp/Down/Enter/Exit`, `getAllComponents`, `getAllProperties`, `getAllFields`, `getAllMethods`,

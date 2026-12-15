@@ -26,6 +26,7 @@ import {
   NotFoundException,
   WaitTimeOutException,
 } from '../errors';
+import { normalizeLightObject, withTextParam, type WithTextOptions } from '../commands';
 import { checkSdkVersion } from '../sdkVersions';
 import type { WebSocketCtor } from '../socketTypes';
 import {
@@ -250,16 +251,33 @@ export class AltDriver {
     return this._object(await this._send('findObject', this.findParams(pathFor(by, value), cameraBy, cameraValue, enabled)));
   }
 
-  async findObjects(by: By, value: string | number, cameraBy: By = By.NAME, cameraValue = '', enabled = true): Promise<AltObject[]> {
-    return this._objects(await this._send('findObjects', this.findParams(pathFor(by, value), cameraBy, cameraValue, enabled)));
+  /** With `options.withText`, each object also carries `text` on SDKs that support it (see `rowsCarryText`). */
+  async findObjects(
+    by: By,
+    value: string | number,
+    cameraBy: By = By.NAME,
+    cameraValue = '',
+    enabled = true,
+    options: WithTextOptions = {},
+  ): Promise<AltObject[]> {
+    const params = withTextParam(this.findParams(pathFor(by, value), cameraBy, cameraValue, enabled), options);
+    return this._objects(await this._send('findObjects', params));
   }
 
   async findObjectWhichContains(by: By, value: string | number, cameraBy: By = By.NAME, cameraValue = '', enabled = true): Promise<AltObject> {
     return this._object(await this._send('findObject', this.findParams(pathContains(by, value), cameraBy, cameraValue, enabled)));
   }
 
-  async findObjectsWhichContain(by: By, value: string | number, cameraBy: By = By.NAME, cameraValue = '', enabled = true): Promise<AltObject[]> {
-    return this._objects(await this._send('findObjects', this.findParams(pathContains(by, value), cameraBy, cameraValue, enabled)));
+  async findObjectsWhichContain(
+    by: By,
+    value: string | number,
+    cameraBy: By = By.NAME,
+    cameraValue = '',
+    enabled = true,
+    options: WithTextOptions = {},
+  ): Promise<AltObject[]> {
+    const params = withTextParam(this.findParams(pathContains(by, value), cameraBy, cameraValue, enabled), options);
+    return this._objects(await this._send('findObjects', params));
   }
 
   /** The object at screen coordinates, or null. */
@@ -269,8 +287,8 @@ export class AltDriver {
   }
 
   /** Every object in the loaded scenes, DontDestroyOnLoad included. */
-  async getAllElements(cameraBy: By = By.NAME, cameraValue = '', enabled = true): Promise<AltObject[]> {
-    return this.findObjects(By.PATH, ALL_PATH, cameraBy, cameraValue, enabled);
+  async getAllElements(cameraBy: By = By.NAME, cameraValue = '', enabled = true, options: WithTextOptions = {}): Promise<AltObject[]> {
+    return this.findObjects(By.PATH, ALL_PATH, cameraBy, cameraValue, enabled, options);
   }
 
   /** Like getAllElements with fewer fields per object. Unity only. */
@@ -278,10 +296,14 @@ export class AltDriver {
     return this._send('findObjectsLight', this.findParams(ALL_PATH, cameraBy, cameraValue, enabled));
   }
 
-  /** Scene marker rows (`id 0`) followed by each scene's objects, depth first. */
-  async getAllLoadedScenesAndObjects(enabled = true): Promise<AltObjectLight[]> {
-    const rows = await this._send<(AltObjectLight & { iD?: number })[]>('getAllLoadedScenesAndObjects', this.findParams(ALL_PATH, By.NAME, '', enabled));
-    return rows.map(({ iD, ...r }) => ({ ...r, id: r.id ?? iD ?? 0, type: r.type ?? '' }));
+  /**
+   * Scene marker rows (`id 0`) followed by each scene's objects, depth first. With `options.withText`,
+   * each row also carries `text` on SDKs that support it (see `rowsCarryText`).
+   */
+  async getAllLoadedScenesAndObjects(enabled = true, options: WithTextOptions = {}): Promise<AltObjectLight[]> {
+    const params = withTextParam(this.findParams(ALL_PATH, By.NAME, '', enabled), options);
+    const rows = await this._send<Record<string, unknown>[]>('getAllLoadedScenesAndObjects', params);
+    return rows.map(normalizeLightObject);
   }
 
   async waitForObject(by: By, value: string | number, cameraBy: By = By.NAME, cameraValue = '', timeout?: number, interval = 0.5, enabled = true): Promise<AltObject> {
