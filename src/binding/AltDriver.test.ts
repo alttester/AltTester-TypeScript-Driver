@@ -92,6 +92,46 @@ describe('binding AltDriver: connect', () => {
     expect(server.last()).not.toBe(first);
     expect(server.last().commands.map((c) => c.commandName)).toContain('activateNotification');
   });
+
+  describe('stop() during a reconnect (#9)', () => {
+    const openSockets = (server: FakeAltServer) => server.sockets.filter((s) => s.readyState === 1);
+
+    it.each([4002, 1006])('leaves no connection open when the new one is being set up (%i)', async (code) => {
+      const { server, driver } = await setup();
+      server.last().serverClose(code);
+      await driver.stop();
+      await flush(50);
+      expect(server.sockets).toHaveLength(2); // the reconnect had already started
+      expect(openSockets(server)).toHaveLength(0);
+    });
+
+    it('ends the retries, also when the app comes back later', async () => {
+      const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+      const { server, driver } = await setup({ connectTimeout: 10, enableLogging: logger });
+      server.options.refuseWith = { code: 4001, reason: 'no app' };
+      server.last().serverClose(4002);
+      await flush(50);
+      const attempts = server.sockets.length;
+      expect(attempts).toBeGreaterThan(1);
+
+      await driver.stop();
+      server.options.refuseWith = undefined;
+      await flush(1500); // longer than the pause between two attempts
+      expect(server.sockets).toHaveLength(attempts);
+      expect(openSockets(server)).toHaveLength(0);
+      expect(logger.error).not.toHaveBeenCalled();
+    });
+
+    it('rejects a command that was waiting for the reconnect, without sending it', async () => {
+      const { server, driver } = await setup();
+      server.last().serverClose(4002);
+      const command = driver.getCurrentScene();
+      const rejected = expect(command).rejects.toThrow('The driver was stopped.');
+      await driver.stop();
+      await rejected;
+      expect(sent(server, 'getCurrentScene')).toHaveLength(0);
+    });
+  });
 });
 
 describe('binding AltDriver: find and wait', () => {

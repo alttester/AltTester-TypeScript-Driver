@@ -633,11 +633,14 @@ export class AltDriver {
 
   /** @internal */
   async _sendFrames(commandName: string, params: Record<string, unknown> = {}, opts: SendOptions = {}): Promise<unknown[]> {
-    if (this.stopped) throw new AltConnectionError({ code: 1000, kind: 'normal', message: 'The driver was stopped.', serverReason: '' });
+    this.throwIfStopped();
     if (this._engine === 'unreal' && !isCommandAvailable('unreal', commandName)) {
       throw new InvalidCommandException('invalidCommand', `${commandName} is not supported by the AltTester Unreal SDK.`);
     }
-    if (this.reconnecting) await this.reconnecting;
+    if (this.reconnecting) {
+      await this.reconnecting;
+      this.throwIfStopped();
+    }
     const expect = opts.expect ?? [];
     const frames = await this.socket.send<unknown[]>({
       commandName,
@@ -752,6 +755,10 @@ export class AltDriver {
     await this._send(commandName, params, { input: true, responses: wait ? 2 : 1, expect: ['Ok', 'Finished'] });
   }
 
+  private throwIfStopped(): void {
+    if (this.stopped) throw new AltConnectionError({ code: 1000, kind: 'normal', message: 'The driver was stopped.', serverReason: '' });
+  }
+
   private async openWithRetry(): Promise<AltSocket> {
     const o = this.options;
     const host = o.host ?? '127.0.0.1';
@@ -761,6 +768,7 @@ export class AltDriver {
     let last: AltConnectionError | null = null;
     this.logger.info(`Connecting to AltTester(R) on ${host}:${port}, app "${o.appName ?? '__default__'}".`);
     for (let attempt = 1; ; attempt++) {
+      this.throwIfStopped(); // stop() during a reconnect ends the retries
       try {
         const socket = await AltSocket.connect({
           host,
@@ -808,12 +816,18 @@ export class AltDriver {
     this.logger.warn(`Connection lost (${info.message}); reconnecting.`);
     this.reconnecting = (async () => {
       try {
-        this.socket = await this.openWithRetry();
+        const socket = await this.openWithRetry();
+        if (this.stopped) {
+          // stop() closed the old socket while this one was being set up.
+          socket.close();
+          return;
+        }
+        this.socket = socket;
         for (const type of this.listeners.keys()) {
           await this.socket.send({ commandName: 'activateNotification', params: { notificationType: type }, kind: 'input' });
         }
       } catch (e) {
-        this.logger.error(`Reconnect failed: ${errorText(e)}`);
+        if (!this.stopped) this.logger.error(`Reconnect failed: ${errorText(e)}`);
       } finally {
         this.reconnecting = null;
       }
