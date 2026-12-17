@@ -54,8 +54,18 @@ export function base64ToBytes(b64: string): Uint8Array {
   return out;
 }
 
-export function sleep(seconds: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, Math.max(0, seconds) * 1000));
+/** Resolves after `seconds`, or as soon as `signal` is aborted. */
+export function sleep(seconds: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal?.aborted) return resolve();
+    const done = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', done);
+      resolve();
+    };
+    const timer = setTimeout(done, Math.max(0, seconds) * 1000);
+    signal?.addEventListener('abort', done);
+  });
 }
 
 export async function writeFileNode(path: string, bytes: Uint8Array): Promise<void> {

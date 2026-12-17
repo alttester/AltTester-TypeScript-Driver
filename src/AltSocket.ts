@@ -30,6 +30,8 @@ export interface ConnectOptions extends ServerAddress, AppSelector {
   collapseReads?: boolean;
   /** Pause after each command settles before sending the next (default 0). */
   delayAfterCommandMs?: number;
+  /** Aborting it while `connect` is pending closes the socket and rejects. No effect once connected. */
+  signal?: AbortSignal;
 }
 
 export type CommandKind = 'read' | 'input';
@@ -115,6 +117,8 @@ export class AltSocket {
   private readonly notificationListeners = new Map<string, Set<(data: unknown) => void>>();
   private readonly closeListeners = new Set<(info: CloseInfo) => void>();
   private readonly pausedListeners = new Set<(paused: boolean) => void>();
+  /** Closes the socket and rejects the pending `start`. */
+  private abortStart: () => void = () => undefined;
   private closeInfo: CloseInfo | null = null;
   private heartbeat: ReturnType<typeof setInterval> | null = null;
   private _paused = false;
@@ -133,6 +137,7 @@ export class AltSocket {
 
   /** Opens the socket, waits for registration, and runs the startup sequence. */
   static connect(opts: ConnectOptions): Promise<AltSocket> {
+    if (opts.signal?.aborted) return Promise.reject(createConnectionError(closedByClient()));
     const Impl = opts.WebSocketImpl ?? defaultWebSocket();
     const url = buildConnectionUrl(opts, '/altws', opts, opts.driverType);
     const ws = new Impl(url);
@@ -144,7 +149,12 @@ export class AltSocket {
       collapseReads: opts.collapseReads ?? true,
       delayAfterCommandMs: opts.delayAfterCommandMs ?? 0,
     });
-    return socket.start(opts.registerTimeoutMs ?? 5_000, opts.heartbeatMs ?? 0);
+    const connected = socket.start(opts.registerTimeoutMs ?? 5_000, opts.heartbeatMs ?? 0);
+    const { signal } = opts;
+    if (!signal) return connected;
+    const abort = () => socket.abortStart();
+    signal.addEventListener('abort', abort);
+    return connected.finally(() => signal.removeEventListener('abort', abort));
   }
 
   /** Per-command response timeout in ms; applies to commands sent after the change. */
@@ -243,6 +253,11 @@ export class AltSocket {
       const fail = (info: CloseInfo) => {
         if (registerTimer) clearTimeout(registerTimer);
         reject(createConnectionError(info));
+      };
+      this.abortStart = () => {
+        const info = closedByClient();
+        this.closeWith(info);
+        fail(info);
       };
 
       this.ws.binaryType = 'arraybuffer';

@@ -163,7 +163,8 @@ function isObjectMissing(e: unknown): boolean {
 export class AltDriver {
   private socket!: AltSocket;
   private reconnecting: Promise<void> | null = null;
-  private stopped = false;
+  /** Aborted by stop(); also ends a reconnect that is under way. */
+  private readonly stopController = new AbortController();
   private _engine: GameEngine = 'unknown';
   private implicitTimeout = -1;
   private commandTimeoutMs: number;
@@ -183,7 +184,7 @@ export class AltDriver {
   static async connect(options: AltDriverOptions = {}): Promise<AltDriver> {
     const Impl = options.WebSocketImpl ?? (await chooseWebSocket({ allowSelfSigned: options.allowSelfSigned }));
     const driver = new AltDriver(options, Impl);
-    driver.socket = await driver.openWithRetry();
+    await driver.openWithRetry();
     driver.detectEngine();
     driver.checkVersion();
     return driver;
@@ -205,10 +206,14 @@ export class AltDriver {
     return String(unquote(await this._send<string>('getServerVersion')));
   }
 
-  /** Closes the connection. The driver cannot be used afterwards. */
+  /**
+   * Closes the connection, and ends a reconnect that is under way: nothing connects after this resolves.
+   * The driver cannot be used afterwards.
+   */
   async stop(): Promise<void> {
-    this.stopped = true;
+    this.stopController.abort();
     this.socket.close();
+    await this.reconnecting;
   }
 
   /** Seconds to wait for each command's reply. */
@@ -755,11 +760,16 @@ export class AltDriver {
     await this._send(commandName, params, { input: true, responses: wait ? 2 : 1, expect: ['Ok', 'Finished'] });
   }
 
+  private get stopped(): boolean {
+    return this.stopController.signal.aborted;
+  }
+
   private throwIfStopped(): void {
     if (this.stopped) throw new AltConnectionError({ code: 1000, kind: 'normal', message: 'The driver was stopped.', serverReason: '' });
   }
 
-  private async openWithRetry(): Promise<AltSocket> {
+  /** Sets `socket` to a new connection; retries until `connectTimeout` or stop(). */
+  private async openWithRetry(): Promise<void> {
     const o = this.options;
     const host = o.host ?? '127.0.0.1';
     const port = o.port ?? 13000;
@@ -768,7 +778,7 @@ export class AltDriver {
     let last: AltConnectionError | null = null;
     this.logger.info(`Connecting to AltTester(R) on ${host}:${port}, app "${o.appName ?? '__default__'}".`);
     for (let attempt = 1; ; attempt++) {
-      this.throwIfStopped(); // stop() during a reconnect ends the retries
+      this.throwIfStopped();
       try {
         const socket = await AltSocket.connect({
           host,
@@ -785,17 +795,23 @@ export class AltDriver {
           maxRetries: 0,
           collapseReads: false,
           startupNotifications: [],
+          signal: this.stopController.signal,
         });
+        if (this.stopped) {
+          socket.close();
+          this.throwIfStopped();
+        }
+        this.socket = socket;
         this.attach(socket);
         this.logger.info(`Connected. AltTester(R) SDK version ${socket.serverVersion}.`);
-        return socket;
+        return;
       } catch (e) {
         if (!(e instanceof AltConnectionError)) throw e;
         last = e;
         if (!RETRYABLE_KINDS.has(e.info.kind)) throw e;
         if (Date.now() >= deadline) break;
         this.logger.debug(`Connect attempt ${attempt} failed (${e.message}); retrying.`);
-        await sleep(Math.min(1, Math.max(0, (deadline - Date.now()) / 1000)));
+        await sleep(Math.min(1, Math.max(0, (deadline - Date.now()) / 1000)), this.stopController.signal);
       }
     }
     if (last && last.info.code >= 4000) throw createConnectionError(last.info);
@@ -814,24 +830,30 @@ export class AltDriver {
   private onSocketClosed(info: CloseInfo): void {
     if (this.stopped || this.reconnecting || this.options.autoReconnect === false || !RECONNECT_CODES.has(info.code)) return;
     this.logger.warn(`Connection lost (${info.message}); reconnecting.`);
-    this.reconnecting = (async () => {
+    this.reconnecting = this.reconnect()
+      .catch((e) => {
+        if (!this.stopped) this.logger.error(`Reconnect failed: ${errorText(e)}`);
+      })
+      .finally(() => {
+        this.reconnecting = null;
+      });
+  }
+
+  /** Opens a new connection and re-activates the listeners; starts over when the connection is lost again meanwhile. */
+  private async reconnect(): Promise<void> {
+    for (;;) {
+      await this.openWithRetry();
       try {
-        const socket = await this.openWithRetry();
-        if (this.stopped) {
-          // stop() closed the old socket while this one was being set up.
-          socket.close();
-          return;
-        }
-        this.socket = socket;
         for (const type of this.listeners.keys()) {
           await this.socket.send({ commandName: 'activateNotification', params: { notificationType: type }, kind: 'input' });
         }
+        return;
       } catch (e) {
-        if (!this.stopped) this.logger.error(`Reconnect failed: ${errorText(e)}`);
-      } finally {
-        this.reconnecting = null;
+        // onSocketClosed ignores a close while `reconnecting` is set, so it is handled here.
+        if (this.stopped || !(e instanceof AltConnectionError) || !RECONNECT_CODES.has(e.info.code)) throw e;
+        this.logger.warn(`Connection lost again (${e.info.message}); reconnecting.`);
       }
-    })();
+    }
   }
 
   private dispatch(type: NotificationType, data: unknown): void {

@@ -93,16 +93,77 @@ describe('binding AltDriver: connect', () => {
     expect(server.last().commands.map((c) => c.commandName)).toContain('activateNotification');
   });
 
+  it('reconnects again when the app disconnects while the listeners are re-activated', async () => {
+    const { server, driver } = await setup();
+    await driver.addNotificationListener(NotificationType.LOADSCENE, () => undefined);
+    let drops = 1;
+    server.on('activateNotification', (_cmd, socket) => {
+      if (drops-- <= 0) return [{ data: 'Ok' }];
+      setTimeout(() => socket.serverClose(4002, 'app gone again'), 0);
+      return 'silent';
+    });
+    server.on('getCurrentScene', () => [{ data: { name: 'Menu' } }]);
+    server.last().serverClose(4002, 'app gone');
+    expect(await driver.getCurrentScene()).toBe('Menu');
+    expect(server.sockets).toHaveLength(3);
+    expect(server.last().commands.map((c) => c.commandName)).toContain('activateNotification');
+    await driver.stop();
+  });
+
   describe('stop() during a reconnect (#9)', () => {
     const openSockets = (server: FakeAltServer) => server.sockets.filter((s) => s.readyState === 1);
 
-    it.each([4002, 1006])('leaves no connection open when the new one is being set up (%i)', async (code) => {
-      const { server, driver } = await setup();
-      server.last().serverClose(code);
-      await driver.stop();
+    // Each case counts the sockets as soon as stop() resolves, then again later.
+    const expectAllClosed = async (server: FakeAltServer) => {
+      expect(openSockets(server)).toHaveLength(0);
       await flush(50);
       expect(server.sockets).toHaveLength(2); // the reconnect had already started
       expect(openSockets(server)).toHaveLength(0);
+    };
+
+    it.each([4002, 1006])('leaves no connection open when the new one is still opening (%i)', async (code) => {
+      const { server, driver } = await setup();
+      server.last().serverClose(code);
+      await driver.stop();
+      await expectAllClosed(server);
+    });
+
+    it('closes the new connection at once when the server has not registered it yet', async () => {
+      const { server, driver } = await setup();
+      server.options.register = false;
+      server.last().serverClose(4002);
+      await flush(20);
+      expect(openSockets(server)).toHaveLength(1);
+      await driver.stop();
+      await expectAllClosed(server);
+    });
+
+    it('closes the new connection at once when the app does not answer getServerVersion, and rejects waiting commands', async () => {
+      const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+      const { server, driver } = await setup({ enableLogging: logger });
+      server.on('getServerVersion', () => 'silent');
+      server.last().serverClose(4002);
+      await flush(20);
+      expect(openSockets(server)).toHaveLength(1);
+      logger.info.mockClear();
+
+      const rejected = expect(driver.getCurrentScene()).rejects.toThrow('The driver was stopped.');
+      await driver.stop();
+      await expectAllClosed(server);
+      await rejected;
+      expect(logger.info).not.toHaveBeenCalled(); // no "Connected" after the stop
+      expect(logger.error).not.toHaveBeenCalled();
+    });
+
+    it('closes the new connection while the notification listeners are re-activated', async () => {
+      const { server, driver } = await setup();
+      await driver.addNotificationListener(NotificationType.LOADSCENE, () => undefined);
+      server.on('activateNotification', () => 'silent');
+      server.last().serverClose(4002);
+      await flush(20);
+      expect(openSockets(server)).toHaveLength(1);
+      await driver.stop();
+      await expectAllClosed(server);
     });
 
     it('ends the retries, also when the app comes back later', async () => {
@@ -114,7 +175,9 @@ describe('binding AltDriver: connect', () => {
       const attempts = server.sockets.length;
       expect(attempts).toBeGreaterThan(1);
 
+      const stopping = Date.now();
       await driver.stop();
+      expect(Date.now() - stopping).toBeLessThan(500); // it does not sit out the pause between two attempts
       server.options.refuseWith = undefined;
       await flush(1500); // longer than the pause between two attempts
       expect(server.sockets).toHaveLength(attempts);
