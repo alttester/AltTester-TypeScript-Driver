@@ -50,6 +50,34 @@ describe('AltSocket connect', () => {
     socket.close();
   });
 
+  it.each([
+    ['before the socket opens', {}, 0],
+    ['before driverRegistered', { register: false }, 20],
+    ['before getServerVersion is answered', {}, 20],
+  ])('closes the socket and rejects when aborted %s', async (_when, serverOptions, afterMs) => {
+    const server = new FakeAltServer(serverOptions);
+    server.on('getServerVersion', () => 'silent');
+    const controller = new AbortController();
+    const pending = AltSocket.connect(opts(server, { signal: controller.signal })).catch((e) => e);
+    if (afterMs) await flush(afterMs);
+    controller.abort();
+    expect(server.last().readyState).toBe(3);
+    const err = await pending;
+    expect(err).toBeInstanceOf(AltConnectionError);
+    expect(err.info.kind).toBe('normal');
+  });
+
+  it('opens no socket when already aborted, and ignores an abort once connected', async () => {
+    const server = new FakeAltServer();
+    await expect(AltSocket.connect(opts(server, { signal: AbortSignal.abort() }))).rejects.toBeInstanceOf(AltConnectionError);
+    expect(server.sockets).toHaveLength(0);
+    const controller = new AbortController();
+    const socket = await AltSocket.connect(opts(server, { signal: controller.signal }));
+    controller.abort();
+    expect(socket.closed).toBe(false);
+    socket.close();
+  });
+
   it('rejects when driverRegistered does not arrive in time', async () => {
     const server = new FakeAltServer({ register: false });
     const err = await AltSocket.connect(opts(server, { registerTimeoutMs: 30 })).catch((e) => e);
