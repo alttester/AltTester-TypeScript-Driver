@@ -98,7 +98,7 @@ Driver: `findObject(s)`, `findObject(s)WhichContain(s)`, `findObjectAtCoordinate
 
 Texts in one command: `getAllLoadedScenesAndObjects(enabled, { withText: true })`, `findObjects(..., enabled,
 { withText: true })`, `findObjectsWhichContain` and `getAllElements` take the same option. SDKs that support it
-(Unity SDK 2.5, Unreal SDK 1.4 and later) put each object's text on its row as `text` (a string, or `null` when
+(Unity SDK 2.4.2 and later, and the next Unreal SDK release after 1.3.0) put each object's text on its row as `text` (a string, or `null` when
 the object has no text). Older SDKs ignore the flag and the rows have no `text`; `rowsCarryText(rows)` tells the
 two apart, so you can fall back to `getText` per object.
 
