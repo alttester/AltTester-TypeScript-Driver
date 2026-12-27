@@ -508,7 +508,7 @@ describe('binding AltDriver: notifications', () => {
     const inputs = vi.fn();
     await driver.addNotificationListener(NotificationType.USER_INPUT, inputs);
     expect(sent(server, 'activateNotification').map((c) => c.notificationType)).toEqual([4]);
-    const press = { type: 'pressBegan', id: 1, input: 'touch', position: { x: 10, y: 20 }, altObject: { name: 'Play', id: 7 }, path: null };
+    const press = { type: 'pressBegan', id: 1, input: 'touch', position: { x: 10, y: 20 }, altObject: { name: 'Play', id: 7 }, nearby: [{ name: 'Gem', id: 8 }], path: null };
     server.last().notify('userInputNotification', press);
     server.last().notify('userInputNotification', { type: 'keyDown', id: 2, keyCode: 32, key: 'Space', altObject: null });
     await flush();
@@ -517,7 +517,9 @@ describe('binding AltDriver: notifications', () => {
     expect(first).toMatchObject({ type: 'pressBegan', id: 1, input: 'touch', position: { x: 10, y: 20 } });
     expect(first.altObject).toBeInstanceOf(AltObject);
     expect(first.altObject.name).toBe('Play');
-    expect(inputs.mock.calls[1][0]).toMatchObject({ type: 'keyDown', keyCode: 32, altObject: null });
+    expect(first.nearby[0]).toBeInstanceOf(AltObject);
+    expect(first.nearby[0].name).toBe('Gem');
+    expect(inputs.mock.calls[1][0]).toMatchObject({ type: 'keyDown', keyCode: 32, altObject: null, nearby: null });
     await driver.removeNotificationListener(NotificationType.USER_INPUT);
     expect(sent(server, 'deactivateNotification').map((c) => c.notificationType)).toEqual([4]);
   });

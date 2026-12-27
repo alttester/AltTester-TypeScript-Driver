@@ -119,6 +119,12 @@ export interface UserInputNotificationResult {
   position: AltVector2;
   /** Presses: the object under the pointer, read before the app handled the input, with its text; null when nothing is there. */
   altObject: AltObject | null;
+  /**
+   * Presses: the game objects drawn near the pointer, nearest first, with their screen positions and texts.
+   * pressBegan: as they were before the app handled the press. pressEnded: the objects that were near where
+   * the pointer lifted when the press began.
+   */
+  nearby: AltObject[] | null;
   /** pressEnded and keyUp: how long the press or key lasted. */
   durationMs: number;
   /** pressEnded: where the pointer went. */
@@ -909,9 +915,10 @@ export class AltDriver {
     } else if (type === NotificationType.APPLICATION_PAUSED) {
       result = Boolean(data);
     } else if (type === NotificationType.USER_INPUT) {
-      // The object under a press comes as plain data; callers get an AltObject they can act on.
-      const d = (data ?? {}) as { altObject?: unknown };
-      result = { ...d, altObject: d.altObject ? new AltObject(this, d.altObject as never) : null };
+      // The objects of a press come as plain data; callers get AltObjects they can act on.
+      const d = (data ?? {}) as { altObject?: unknown; nearby?: unknown };
+      const wrap = (o: unknown) => new AltObject(this, o as never);
+      result = { ...d, altObject: d.altObject ? wrap(d.altObject) : null, nearby: Array.isArray(d.nearby) ? d.nearby.map(wrap) : null };
     }
     for (const cb of callbacks) {
       try {
