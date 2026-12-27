@@ -96,6 +96,12 @@ Driver: `findObject(s)`, `findObject(s)WhichContain(s)`, `findObjectAtCoordinate
 `setServerLogging`, `getServerVersion`, `get/setCommandResponseTimeout`, `get/setDelayAfterCommand`,
 `get/setImplicitTimeout`, `stop`.
 
+What the user does in the app: `addNotificationListener(NotificationType.USER_INPUT, callback)` reports each press
+(left mouse button or first finger, with the object under it and the path) and each key the user makes in the
+app itself. While it is on, the app takes its input from its own devices, so input commands do nothing until
+`removeNotificationListener(NotificationType.USER_INPUT)`. Unity SDKs that have it answer with a `captureStarted`
+report; an older SDK accepts the call and reports nothing.
+
 Texts in one command: `getAllLoadedScenesAndObjects(enabled, { withText: true })`, `findObjects(..., enabled,
 { withText: true })`, `findObjectsWhichContain` and `getAllElements` take the same option. SDKs that support it
 (Unity SDK 2.4.2 and later, and the next Unreal SDK release after 1.3.0) put each object's text on its row as `text` (a string, or `null` when

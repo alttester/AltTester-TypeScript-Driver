@@ -52,7 +52,8 @@ export type NotificationName =
   | 'loadSceneNotification'
   | 'unloadSceneNotification'
   | 'applicationPausedNotification'
-  | 'logNotification';
+  | 'logNotification'
+  | 'userInputNotification';
 
 /** NotificationType values for activateNotification (LOADSCENE, UNLOADSCENE, APPLICATION_PAUSED). */
 const STARTUP_NOTIFICATIONS = [0, 1, 3];
