@@ -1,6 +1,6 @@
 // @alttester/driver/binding: the AltTester driver API (same surface as the Python, C# and Java bindings).
 export { AltDriver } from './AltDriver';
-export type { AltDriverOptions, HighlightedScreenshotAt, LoadSceneNotificationResult, LogNotificationResult, NotificationResults } from './AltDriver';
+export type { AltDriverOptions, HighlightedScreenshotAt, LoadSceneNotificationResult, LogNotificationResult, NotificationResults, UserInputNotificationResult, UserInputPathPoint } from './AltDriver';
 export { AltObject } from './AltObject';
 export { AltKeyCode } from './AltKeyCode';
 export { AltLoadSceneMode, AltLogger, AltLogLevel, NotificationType, PlayerPrefKeyType } from './enums';

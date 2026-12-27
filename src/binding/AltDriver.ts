@@ -90,11 +90,50 @@ export interface LogNotificationResult {
   level: number;
 }
 
+/** A point of a press's path, in screen coordinates (as the input commands take them). */
+export interface UserInputPathPoint {
+  x: number;
+  y: number;
+  /** Milliseconds since the press began. */
+  t: number;
+}
+
+/**
+ * One thing the user did in the app itself, sent while NotificationType.USER_INPUT is on (Unity SDKs that
+ * report it; an older SDK answers the activation with Ok and sends nothing). `captureStarted` answers turning it
+ * on and `captureStopped` turning it off. A press is reported when the pointer goes down (`pressBegan`) and when
+ * it lifts (`pressEnded`, with the same `id`); a key when it goes down and when it is released. The fields a
+ * type does not use are null or zero.
+ */
+export interface UserInputNotificationResult {
+  type: 'captureStarted' | 'captureStopped' | 'pressBegan' | 'pressEnded' | 'keyDown' | 'keyUp';
+  id: number;
+  /** Milliseconds since the app started. */
+  time: number;
+  /** The active scene when it happened. */
+  scene: string | null;
+  screenSize: AltVector2;
+  /** Presses: the left mouse button or the first finger. */
+  input: 'mouse' | 'touch' | null;
+  /** Presses: where the pointer was, in screen coordinates (as the input commands take them). */
+  position: AltVector2;
+  /** Presses: the object under the pointer, read before the app handled the input, with its text; null when nothing is there. */
+  altObject: AltObject | null;
+  /** pressEnded and keyUp: how long the press or key lasted. */
+  durationMs: number;
+  /** pressEnded: where the pointer went. */
+  path: UserInputPathPoint[] | null;
+  /** Keys: the AltKeyCode value and its name. */
+  keyCode: number;
+  key: string | null;
+}
+
 export interface NotificationResults {
   [NotificationType.LOADSCENE]: LoadSceneNotificationResult;
   [NotificationType.UNLOADSCENE]: string;
   [NotificationType.LOG]: LogNotificationResult;
   [NotificationType.APPLICATION_PAUSED]: boolean;
+  [NotificationType.USER_INPUT]: UserInputNotificationResult;
 }
 
 export interface HighlightedScreenshotAt {
@@ -120,6 +159,7 @@ const NOTIFICATION_NAMES: Record<NotificationType, string> = {
   [NotificationType.UNLOADSCENE]: 'unloadSceneNotification',
   [NotificationType.LOG]: 'logNotification',
   [NotificationType.APPLICATION_PAUSED]: 'applicationPausedNotification',
+  [NotificationType.USER_INPUT]: 'userInputNotification',
 };
 
 /** Close codes worth retrying while connecting: unreachable, not registered, no app yet, app gone, busy. */
@@ -868,6 +908,10 @@ export class AltDriver {
       result = { message: d.message ?? '', stackTrace: d.stack_trace ?? d.stackTrace ?? '', level: d.level ?? 0 } satisfies LogNotificationResult;
     } else if (type === NotificationType.APPLICATION_PAUSED) {
       result = Boolean(data);
+    } else if (type === NotificationType.USER_INPUT) {
+      // The object under a press comes as plain data; callers get an AltObject they can act on.
+      const d = (data ?? {}) as { altObject?: unknown };
+      result = { ...d, altObject: d.altObject ? new AltObject(this, d.altObject as never) : null };
     }
     for (const cb of callbacks) {
       try {

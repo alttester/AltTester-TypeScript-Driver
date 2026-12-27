@@ -503,6 +503,25 @@ describe('binding AltDriver: commands', () => {
 });
 
 describe('binding AltDriver: notifications', () => {
+  it('reports what the user does in the app (USER_INPUT), with the object under a press as an AltObject', async () => {
+    const { server, driver } = await setup();
+    const inputs = vi.fn();
+    await driver.addNotificationListener(NotificationType.USER_INPUT, inputs);
+    expect(sent(server, 'activateNotification').map((c) => c.notificationType)).toEqual([4]);
+    const press = { type: 'pressBegan', id: 1, input: 'touch', position: { x: 10, y: 20 }, altObject: { name: 'Play', id: 7 }, path: null };
+    server.last().notify('userInputNotification', press);
+    server.last().notify('userInputNotification', { type: 'keyDown', id: 2, keyCode: 32, key: 'Space', altObject: null });
+    await flush();
+    expect(inputs).toHaveBeenCalledTimes(2);
+    const first = inputs.mock.calls[0][0];
+    expect(first).toMatchObject({ type: 'pressBegan', id: 1, input: 'touch', position: { x: 10, y: 20 } });
+    expect(first.altObject).toBeInstanceOf(AltObject);
+    expect(first.altObject.name).toBe('Play');
+    expect(inputs.mock.calls[1][0]).toMatchObject({ type: 'keyDown', keyCode: 32, altObject: null });
+    await driver.removeNotificationListener(NotificationType.USER_INPUT);
+    expect(sent(server, 'deactivateNotification').map((c) => c.notificationType)).toEqual([4]);
+  });
+
   it('activates on the first listener, parses payloads, deactivates on remove', async () => {
     const { server, driver } = await setup();
     const loads = vi.fn();
