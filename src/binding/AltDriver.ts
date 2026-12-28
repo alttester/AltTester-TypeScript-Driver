@@ -37,6 +37,7 @@ import {
   type AltVector2,
   type AltVector3,
   nativeSessionParams,
+  nativeSessionSendOptions,
   type NativeAttachOptions,
   type NativeScreenshot,
   type NativeScreenshotOptions,
@@ -79,6 +80,11 @@ export interface AltDriverOptions {
   engine?: GameEngine | 'auto';
   /** Seconds to wait for each command's reply (default 60). */
   commandResponseTimeout?: number;
+  /**
+   * How many times a read command (a find, a get) is re-sent after a timeout before it fails (default 0). Input
+   * commands, nativeSession attach, start and end included, are never re-sent.
+   */
+  maxRetries?: number;
   /** Reconnect when the app disconnects (4002) or the socket drops (1006), as the Python binding does (default true). */
   autoReconnect?: boolean;
   /** Node only: accept a self-signed certificate in secure mode (default false). */
@@ -121,6 +127,8 @@ export interface SendOptions {
   expect?: readonly (string | undefined)[];
   /** Which frame is the result (default the last one). */
   resultIndex?: number;
+  /** Milliseconds to wait for this command's reply, instead of the command response timeout. */
+  timeoutMs?: number;
 }
 
 const NOTIFICATION_NAMES: Record<NotificationType, string> = {
@@ -439,7 +447,8 @@ export class AltDriver {
     mode: NativeSessionMode = 'status',
     options: NativeSessionOptions = {},
   ): Promise<NativeSessionStatus | NativeScreenshot | boolean> {
-    return this._send('nativeSession', nativeSessionParams(mode, options));
+    const { kind, timeoutMs } = nativeSessionSendOptions(mode, options);
+    return this._send('nativeSession', nativeSessionParams(mode, options), { input: kind === 'input', timeoutMs });
   }
 
   // ---- screenshots ----
@@ -681,6 +690,7 @@ export class AltDriver {
       params,
       kind: opts.input ? 'input' : 'read',
       responses: opts.responses ?? 1,
+      timeoutMs: opts.timeoutMs,
       select: (frames) => {
         frames.forEach((frame, i) => {
           const want = expect[i];
@@ -821,7 +831,7 @@ export class AltDriver {
           driverType: o.driverType ?? `typescript_${BINDING_VERSION}`,
           WebSocketImpl: this.WebSocketImpl,
           commandTimeoutMs: this.commandTimeoutMs,
-          maxRetries: 0,
+          maxRetries: this.options.maxRetries ?? 0,
           collapseReads: false,
           startupNotifications: [],
           signal: this.stopController.signal,

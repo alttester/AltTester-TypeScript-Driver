@@ -4,6 +4,7 @@ import {
   AltError,
   AltTesterInvalidServerResponse,
   CameraNotFoundException,
+  CommandResponseTimeoutException,
   ComponentNotFoundException,
   InvalidCommandException,
   MultipleDriversException,
@@ -605,5 +606,49 @@ describe('binding AltDriver: native elements', () => {
     expect(unknown).toBeInstanceOf(AltError);
     expect(unknown.type).toBe('someFutureError');
     expect(unknown.message).toBe('A readable message.');
+  });
+});
+
+describe('binding AltDriver: native session replies and timeouts', () => {
+  it('reads the real start reply, with null gameRect and nativeOnTop before the first tree read', async () => {
+    const { server, driver } = await setup();
+    const reply = {
+      enabled: true,
+      mode: 'owned',
+      sessionId: 's1',
+      provider: null,
+      platform: 'Android',
+      platformVersion: null,
+      device: null,
+      udid: null,
+      screen: { width: 1080, height: 2400 },
+      scale: 1,
+      gameRect: null,
+      nativeOnTop: null,
+    };
+    server.on('nativeSession', () => [{ data: reply }]);
+    const status = await driver.nativeSession('start');
+    expect(status.gameRect).toBeNull();
+    expect(status.nativeOnTop).toBeNull();
+  });
+
+  it('start waits for its own timeout (default 300 s), not the command response timeout', async () => {
+    const { server, driver } = await setup({ commandResponseTimeout: 0.03 });
+    server.on('nativeSession', (cmd, s) => {
+      setTimeout(() => s.reply(cmd, { data: { mode: 'owned', enabled: true } }), 150);
+      return 'silent';
+    });
+    expect((await driver.nativeSession('start')).mode).toBe('owned');
+    expect(driver.getCommandResponseTimeout()).toBe(0.03);
+  });
+
+  it('maxRetries re-sends timed-out reads but never a start', async () => {
+    const { server, driver } = await setup({ commandResponseTimeout: 0.03, maxRetries: 1 });
+    server.on('getTimeScale', () => 'silent');
+    server.on('nativeSession', () => 'silent');
+    await expect(driver.getTimeScale()).rejects.toBeInstanceOf(CommandResponseTimeoutException);
+    expect(sent(server, 'getTimeScale')).toHaveLength(2);
+    await expect(driver.nativeSession('start', { timeout: 0.03 })).rejects.toBeInstanceOf(CommandResponseTimeoutException);
+    expect(sent(server, 'nativeSession')).toHaveLength(1);
   });
 });

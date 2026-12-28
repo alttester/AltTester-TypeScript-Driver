@@ -13,6 +13,7 @@ import {
   type AltProperty,
   type AltVector2,
   nativeSessionParams,
+  nativeSessionSendOptions,
   type NativeAttachOptions,
   type NativeScreenshot,
   type NativeScreenshotOptions,
@@ -258,7 +259,7 @@ export class AltDriver {
     mode: NativeSessionMode = 'status',
     options: NativeSessionOptions = {},
   ): Promise<NativeSessionStatus | NativeScreenshot | boolean> {
-    return this.send('nativeSession', nativeSessionParams(mode, options));
+    return this.send('nativeSession', nativeSessionParams(mode, options), nativeSessionSendOptions(mode, options));
   }
 
   // ---- internals ----
@@ -271,7 +272,7 @@ export class AltDriver {
   private send<T>(
     commandName: string,
     params?: Record<string, unknown>,
-    opts: { kind?: CommandKind; responses?: number; select?: (frames: unknown[]) => T } = {},
+    opts: { kind?: CommandKind; responses?: number; timeoutMs?: number; select?: (frames: unknown[]) => T } = {},
   ): Promise<T> {
     return this.socket.send<T>({ commandName, params, ...opts });
   }

@@ -441,3 +441,36 @@ describe('AltDriver native session', () => {
     socket.close();
   });
 });
+
+describe('AltDriver native session timeouts and retries', () => {
+  it('a timed-out start is sent once (input), while a timed-out status read is retried', async () => {
+    const { server, socket, driver } = await setup('unity', 30);
+    server.on('nativeSession', () => 'silent');
+    await expect(driver.nativeSession('start', { timeout: 0.03 })).rejects.toBeInstanceOf(AltTimeoutError);
+    expect(server.commandsNamed('nativeSession')).toHaveLength(1);
+
+    await expect(driver.nativeSession('status')).rejects.toBeInstanceOf(AltTimeoutError);
+    expect(server.commandsNamed('nativeSession')).toHaveLength(1 + 3); // first try + 2 retries (socket default)
+    socket.close();
+  });
+
+  it('attach and end are never re-sent either', async () => {
+    const { server, socket, driver } = await setup('unity', 30);
+    server.on('nativeSession', () => 'silent');
+    await expect(driver.nativeSession('attach', { hubUrl: 'http://127.0.0.1:4723', sessionId: 's', timeout: 0.03 })).rejects.toBeInstanceOf(AltTimeoutError);
+    await expect(driver.nativeSession('end')).rejects.toBeInstanceOf(AltTimeoutError);
+    expect(server.commandsNamed('nativeSession').map((c) => c.mode)).toEqual(['attach', 'end']);
+    socket.close();
+  });
+
+  it('start waits for its own timeout, longer than the command timeout, and does not send it', async () => {
+    const { server, socket, driver } = await setup('unity', 30);
+    server.on('nativeSession', (cmd, s) => {
+      setTimeout(() => s.reply(cmd, { data: { mode: 'owned', enabled: true } }), 150);
+      return 'silent';
+    });
+    expect((await driver.nativeSession('start', { timeout: 2 })).mode).toBe('owned');
+    expect(server.commandsNamed('nativeSession')[0]).not.toHaveProperty('timeout');
+    socket.close();
+  });
+});
