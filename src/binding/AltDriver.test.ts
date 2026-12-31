@@ -562,6 +562,32 @@ describe('binding AltDriver: native elements', () => {
     expect(result).toEqual(status);
   });
 
+  it('nativeSession attach never puts the hub credentials in a log line or an error, and still sends them', async () => {
+    const lines: string[] = [];
+    const record = (m: string) => lines.push(m);
+    const logger = { debug: vi.fn(record), info: vi.fn(record), warn: vi.fn(record), error: vi.fn(record) };
+    const { server, driver } = await setup({ enableLogging: logger });
+    const credentials = { username: 'hub-user-7f2', accessKey: 'hub-key-c41' };
+    const leaks = (text: string) => text.includes(credentials.username) || text.includes(credentials.accessKey);
+
+    server.on('nativeSession', () => [{ data: status }]);
+    await driver.nativeSession('attach', { hubUrl: 'https://hub', sessionId: 's', ...credentials });
+    server.on('nativeSession', () => [{ error: { type: 'nativeSessionError', message: 'The hub refused the session.' } }]);
+    const refused = await driver.nativeSession('attach', { hubUrl: 'https://hub', sessionId: 's', ...credentials }).catch((e: Error) => e);
+    server.on('nativeSession', () => 'silent');
+    const timedOut = await driver
+      .nativeSession('attach', { hubUrl: 'https://hub', sessionId: 's', ...credentials, timeout: 0.03 })
+      .catch((e: Error) => e);
+
+    expect(refused).toBeInstanceOf(NativeSessionException);
+    expect(timedOut).toBeInstanceOf(CommandResponseTimeoutException);
+    for (const e of [refused, timedOut] as Error[]) expect(leaks(`${e.message} ${e.stack ?? ''} ${JSON.stringify(e)}`)).toBe(false);
+    expect(lines.filter(leaks)).toEqual([]);
+    for (const message of sent(server, 'nativeSession')) {
+      expect([message.username, message.accessKey]).toEqual([credentials.username, credentials.accessKey]);
+    }
+  });
+
   it('nativeSession defaults to status and sends only the given options', async () => {
     const { server, driver } = await setup();
     server.on('nativeSession', (cmd) =>
