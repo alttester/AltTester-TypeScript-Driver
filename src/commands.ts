@@ -12,6 +12,15 @@ import {
   type AltObjectLight,
   type AltProperty,
   type AltVector2,
+  nativeSessionParams,
+  nativeSessionSendOptions,
+  type NativeAttachOptions,
+  type NativeScreenshot,
+  type NativeScreenshotOptions,
+  type NativeSessionMode,
+  type NativeSessionOptions,
+  type NativeSessionStatus,
+  type NativeStartOptions,
   type ScreenshotPayload,
 } from './types';
 
@@ -232,6 +241,27 @@ export class AltDriver {
     return value;
   }
 
+  // ---- native elements ----
+
+  /**
+   * Starts, attaches to, reports on or ends the Appium session AltServer uses for native elements (system
+   * dialogs, OS sheets), or takes a device screenshot through it. AltServer answers this command itself.
+   * Native finds and actions then use the usual calls with `/@native` paths.
+   * @throws NativeNotEnabledException when the server's native layer is off, or the licence lacks it.
+   * @throws NativeSessionException when no session could be started, the hub refused it, or it expired.
+   */
+  nativeSession(mode: 'attach', options: NativeAttachOptions): Promise<NativeSessionStatus>;
+  nativeSession(mode: 'start', options?: NativeStartOptions): Promise<NativeSessionStatus>;
+  nativeSession(mode?: 'status'): Promise<NativeSessionStatus>;
+  nativeSession(mode: 'screenshot', options?: NativeScreenshotOptions): Promise<NativeScreenshot>;
+  nativeSession(mode: 'end'): Promise<boolean>;
+  async nativeSession(
+    mode: NativeSessionMode = 'status',
+    options: NativeSessionOptions = {},
+  ): Promise<NativeSessionStatus | NativeScreenshot | boolean> {
+    return this.send('nativeSession', nativeSessionParams(mode, options), nativeSessionSendOptions(mode, options));
+  }
+
   // ---- internals ----
 
   /** path, cameraBy and cameraPath are always non-null: AltServer reads them outside try/catch. */
@@ -242,7 +272,7 @@ export class AltDriver {
   private send<T>(
     commandName: string,
     params?: Record<string, unknown>,
-    opts: { kind?: CommandKind; responses?: number; select?: (frames: unknown[]) => T } = {},
+    opts: { kind?: CommandKind; responses?: number; timeoutMs?: number; select?: (frames: unknown[]) => T } = {},
   ): Promise<T> {
     return this.socket.send<T>({ commandName, params, ...opts });
   }
